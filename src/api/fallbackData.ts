@@ -37,7 +37,6 @@ export type BarberListItem = {
   id: string;
   name: string;
   avatar: ImageSourcePropType;
-  phone: string;
   rating: number;
   ratingCount?: number;
   isAvailable: boolean;
@@ -49,7 +48,6 @@ export const FALLBACK_BARBERS_FULL: BarberListItem[] = [
     id: 'b1',
     name: 'Carlos R.',
     avatar: localBarberImg,
-    phone: '59170000001',
     rating: 4.8,
     ratingCount: 32,
     isAvailable: true,
@@ -59,7 +57,6 @@ export const FALLBACK_BARBERS_FULL: BarberListItem[] = [
     id: 'b2',
     name: 'Miguel A.',
     avatar: localBarberImg,
-    phone: '59170000002',
     rating: 4.5,
     ratingCount: 21,
     isAvailable: false,
@@ -69,7 +66,6 @@ export const FALLBACK_BARBERS_FULL: BarberListItem[] = [
     id: 'b3',
     name: 'Andrés V.',
     avatar: localBarberImg,
-    phone: '59170000003',
     rating: 4.9,
     ratingCount: 45,
     isAvailable: true,

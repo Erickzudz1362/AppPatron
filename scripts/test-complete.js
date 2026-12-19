@@ -17,6 +17,7 @@ const requiredFiles = [
   'src/notifications/registration.ts',
   'supabase/professional_core_v1.sql',
   'supabase/professional_booking_changes_v2.sql',
+  'supabase/professional_privacy_v3.sql',
   'supabase/email-templates/confirm-signup.html',
   'vercel.json',
 ];

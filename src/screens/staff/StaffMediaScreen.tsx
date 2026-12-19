@@ -209,7 +209,7 @@ export default function StaffMediaScreen({ navigation }: any) {
       if (!asset?.uri) return;
       setBusyKey(targetPath);
 
-      await uploadImageFromUri({
+      const publicUrl = await uploadImageFromUri({
         uri: asset.uri,
         bucket: PROMO_CAROUSEL_BUCKET,
         path: targetPath,
@@ -217,9 +217,26 @@ export default function StaffMediaScreen({ navigation }: any) {
         maxWidth,
       });
 
-      await loadMedia();
+      const preview = `${publicUrl}?v=${Date.now()}`;
+      if (targetPath.startsWith(`${HOME_PROMO_CAROUSEL_FOLDER}/`)) {
+        setPromoImages((current) => {
+          const exists = current.some((item) => item.path === targetPath);
+          return exists
+            ? current.map((item) => item.path === targetPath ? { path: targetPath, url: preview } : item)
+            : [...current, { path: targetPath, url: preview }];
+        });
+      }
+      if (targetPath.startsWith(`${HOME_GALLERY_FOLDER}/`)) {
+        setGalleryImages((current) => {
+          const exists = current.some((item) => item.path === targetPath);
+          return exists
+            ? current.map((item) => item.path === targetPath ? { path: targetPath, url: preview } : item)
+            : [...current, { path: targetPath, url: preview }];
+        });
+      }
       setAvatarRefreshKey(Date.now());
       setDialog({ title: 'Imagen subida', message: successMessage });
+      void loadMedia();
     } catch (error) {
       setDialog({
         title: 'No se pudo subir la imagen',
@@ -232,12 +249,12 @@ export default function StaffMediaScreen({ navigation }: any) {
 
   const uploadPromoImage = async () => {
     const path = `${HOME_PROMO_CAROUSEL_FOLDER}/promo-${Date.now()}.webp`;
-    await uploadToPath(path, 'La promoción ya está lista para mostrarse en el inicio.', 1080);
+    await uploadToPath(path, 'La promoción ya está lista para mostrarse en el inicio.', 960);
   };
 
   const uploadGalleryImage = async () => {
     const path = `${HOME_GALLERY_FOLDER}/gallery-${Date.now()}.webp`;
-    await uploadToPath(path, 'La imagen ya fue agregada a la galería del inicio.', 900);
+    await uploadToPath(path, 'La imagen ya fue agregada a la galería del inicio.', 800);
   };
 
   const replaceAppAvatar = async (index: number) => {
@@ -295,16 +312,19 @@ export default function StaffMediaScreen({ navigation }: any) {
         await supabase.storage.from(PROMO_CAROUSEL_BUCKET).remove(stalePaths);
       }
 
-      await uploadImageFromUri({
+      const publicUrl = await uploadImageFromUri({
         uri: asset.uri,
         bucket: PROMO_CAROUSEL_BUCKET,
         path: targetPath,
         contentType: asset.mimeType ?? 'image/jpeg',
-        maxWidth: 1200,
+        maxWidth: 960,
       });
 
-      await loadMedia();
+      setMainSlides((current) => current.map((slide) => slide.slot === slot
+        ? { ...slide, path: targetPath, url: `${publicUrl}?v=${Date.now()}` }
+        : slide));
       setDialog({ title: 'Slide actualizado', message: `El ${slot.replace('-', ' ')} fue actualizado correctamente.` });
+      void loadMedia();
     } catch (error) {
       setDialog({
         title: 'No se pudo subir la imagen',

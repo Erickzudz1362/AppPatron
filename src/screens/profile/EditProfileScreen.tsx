@@ -81,6 +81,7 @@ export default function EditProfileScreen({ navigation }: { navigation: { goBack
 
   const email = session?.user?.email ?? '—';
   const phoneDisplay = profile?.phone?.trim() || '—';
+  const showAccountContact = role === 'client';
 
   const nameChangedAtMeta = useMemo(
     () => getNameChangedAtFromSession(session?.user?.user_metadata),
@@ -286,23 +287,23 @@ export default function EditProfileScreen({ navigation }: { navigation: { goBack
           </Text>
         )}
 
-        <Text style={[styles.sectionLabel, { color: colors.subtext, marginTop: 16 }]}>Correo electrónico</Text>
-        <View style={[styles.readonly, { backgroundColor: colors.mutedBg, borderColor: colors.border }]}>
-          <Text style={[styles.readonlyText, { color: colors.subtext }]}>{email}</Text>
-          <Feather name="lock" size={16} color={colors.subtext} />
-        </View>
-        <Text style={[styles.micro, { color: colors.subtext }]}>
-          El correo no se puede cambiar desde la app. Para cambios, contacta con soporte.
-        </Text>
+        {showAccountContact ? (
+          <>
+            <Text style={[styles.sectionLabel, { color: colors.subtext, marginTop: 16 }]}>Correo electrónico</Text>
+            <View style={[styles.readonly, { backgroundColor: colors.mutedBg, borderColor: colors.border }]}>
+              <Text style={[styles.readonlyText, { color: colors.subtext }]}>{email}</Text>
+              <Feather name="lock" size={16} color={colors.subtext} />
+            </View>
+            <Text style={[styles.micro, { color: colors.subtext }]}>Se usa únicamente para acceder y recuperar tu cuenta.</Text>
 
-        <Text style={[styles.sectionLabel, { color: colors.subtext, marginTop: 16 }]}>Teléfono</Text>
-        <View style={[styles.readonly, { backgroundColor: colors.mutedBg, borderColor: colors.border }]}>
-          <Text style={[styles.readonlyText, { color: colors.subtext }]}>{phoneDisplay}</Text>
-          <Feather name="lock" size={16} color={colors.subtext} />
-        </View>
-        <Text style={[styles.micro, { color: colors.subtext }]}>
-          El teléfono solo se muestra; no se puede modificar aquí.
-        </Text>
+            <Text style={[styles.sectionLabel, { color: colors.subtext, marginTop: 16 }]}>Teléfono</Text>
+            <View style={[styles.readonly, { backgroundColor: colors.mutedBg, borderColor: colors.border }]}>
+              <Text style={[styles.readonlyText, { color: colors.subtext }]}>{phoneDisplay}</Text>
+              <Feather name="lock" size={16} color={colors.subtext} />
+            </View>
+            <Text style={[styles.micro, { color: colors.subtext }]}>Este dato no se comparte con barberos.</Text>
+          </>
+        ) : null}
 
         <TouchableOpacity
           style={[styles.saveBtn, { backgroundColor: colors.primary }, saving && { opacity: 0.75 }]}

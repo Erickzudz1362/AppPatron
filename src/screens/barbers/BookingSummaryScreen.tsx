@@ -106,6 +106,10 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
           time: selectedSlot.label,
         });
         const servicesLabel = selectedServices.map((service) => service.name).join(' + ');
+        const staffPushPromise = triggerBookingPush({
+          kind: 'appointment_rescheduled',
+          appointmentId: changed.appointment_id,
+        });
 
         navigation.replace('BookingSuccess', {
           mode: 'rescheduled',
@@ -117,6 +121,8 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
           durationMin: changed.duration_minutes,
           finalTotal: totalPrice,
         });
+
+        void staffPushPromise.catch(() => undefined);
 
         void (async () => {
           try {
@@ -130,10 +136,6 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
                 servicesLabel,
               });
             }
-            await triggerBookingPush({
-              kind: 'appointment_rescheduled',
-              appointmentId: changed.appointment_id,
-            });
           } catch {
             // La reprogramación ya fue confirmada; los avisos no deben bloquearla.
           }
@@ -151,6 +153,10 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
 
       const apptId = booking.appointment_id;
       const servicesLabel = selectedServices.map((s) => s.name).join(' + ');
+      const staffPushPromise = triggerBookingPush({
+        kind: 'reservation_created',
+        appointmentId: apptId,
+      });
 
       navigation.replace('BookingSuccess', {
         appointmentId: apptId,
@@ -163,6 +169,8 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
         discountAmount: booking.discount,
         couponCode: coupon.trim().toUpperCase() || null,
       });
+
+      void staffPushPromise.catch(() => undefined);
 
       void (async () => {
         try {
@@ -177,11 +185,6 @@ export default function BookingSummaryScreen({ navigation, route }: any) {
               });
             }
           }
-
-          await triggerBookingPush({
-            kind: 'reservation_created',
-            appointmentId: apptId,
-          });
         } catch {
           // La reserva ya fue creada; las notificaciones no deben bloquear ni duplicar el pago.
         }

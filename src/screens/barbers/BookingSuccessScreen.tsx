@@ -1,76 +1,87 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, Image } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
-import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
 import { supabase } from '../../config/supabase';
-import { BARBER_WHATSAPP_URL } from '../../constants/contact';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import AppDialog from '../../components/AppDialog';
 import { downloadImageFileOnWeb } from '../../utils/webDownloads';
 
-const QR_FALLBACK = require('../../../assets/splash-icon.png');
 const QR_STORAGE_BUCKET = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_QR_BUCKET?.trim()) || 'payment-assets';
 const QR_STORAGE_PATH = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_QR_PATH?.trim()) || 'qr/current.png';
-
-async function downloadQrOnWeb(url: string): Promise<void> {
-  if (typeof document === 'undefined') return;
-
-  let href = url;
-  let objectUrl: string | null = null;
-  try {
-    const response = await fetch(url);
-    if (response.ok) {
-      const blob = await response.blob();
-      objectUrl = URL.createObjectURL(blob);
-      href = objectUrl;
-    }
-  } catch {
-    // Si el navegador bloquea fetch/CORS, usamos el enlace público directo.
-  }
-
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `qr-el-patron-${Date.now()}.png`;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  if (objectUrl) {
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-  }
-}
 
 export default function BookingSuccessScreen({ navigation, route }: any) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [savingQr, setSavingQr] = useState(false);
+  const [loadingQr, setLoadingQr] = useState(true);
   const [imageError, setImageError] = useState(false);
-  const [proofSent, setProofSent] = useState(false);
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ title: string; message: string } | null>(null);
+  const heroScale = useRef(new Animated.Value(0.82)).current;
+  const heroOpacity = useRef(new Animated.Value(0)).current;
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const contentTranslate = useRef(new Animated.Value(12)).current;
 
   const selectedServices = (route?.params?.selectedServices ?? []) as Array<{ name: string }>;
   const selectedDay = route?.params?.selectedDay as { label: string } | undefined;
   const selectedSlot = route?.params?.selectedSlot as { label: string } | undefined;
   const finalTotal = Number(route?.params?.finalTotal ?? 0);
-  const discountAmount = Number(route?.params?.discountAmount ?? 0);
-  const couponCode = typeof route?.params?.couponCode === 'string' ? route.params.couponCode : '';
   const barber = route?.params?.barber as { name: string } | undefined;
   const isRescheduled = route?.params?.mode === 'rescheduled';
 
-  const qrPublicUrl = useMemo(() => {
-    const { data } = supabase.storage.from(QR_STORAGE_BUCKET).getPublicUrl(QR_STORAGE_PATH);
-    return `${data.publicUrl}?v=${Math.floor(Date.now() / 60000)}`;
-  }, []);
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
+      if (!mounted || reduceMotion) {
+        heroScale.setValue(1);
+        heroOpacity.setValue(1);
+        contentOpacity.setValue(1);
+        contentTranslate.setValue(0);
+        return;
+      }
+      const useNativeDriver = Platform.OS !== 'web';
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(heroOpacity, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver }),
+          Animated.spring(heroScale, { toValue: 1, speed: 16, bounciness: 7, useNativeDriver }),
+        ]),
+        Animated.parallel([
+          Animated.timing(contentOpacity, { toValue: 1, duration: 240, useNativeDriver }),
+          Animated.timing(contentTranslate, { toValue: 0, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver }),
+        ]),
+      ]).start();
+    });
+    return () => { mounted = false; };
+  }, [contentOpacity, contentTranslate, heroOpacity, heroScale]);
+
+  useEffect(() => {
+    let mounted = true;
+    if (isRescheduled) {
+      setLoadingQr(false);
+      return () => { mounted = false; };
+    }
+    void supabase.storage.from(QR_STORAGE_BUCKET).createSignedUrl(QR_STORAGE_PATH, 10 * 60)
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error || !data?.signedUrl) setImageError(true);
+        else setQrUrl(data.signedUrl);
+      })
+      .finally(() => { if (mounted) setLoadingQr(false); });
+    return () => { mounted = false; };
+  }, [isRescheduled]);
 
   const downloadQr = useCallback(async () => {
+    if (!qrUrl) {
+      setDialog({ title: 'QR no disponible', message: 'No pudimos cargar el QR de pago. Intenta nuevamente más tarde.' });
+      return;
+    }
     if (Platform.OS === 'web') {
       setSavingQr(true);
       try {
-        await downloadImageFileOnWeb(qrPublicUrl, `qr-el-patron-${Date.now()}.png`);
+        await downloadImageFileOnWeb(qrUrl, `qr-el-patron-${Date.now()}.png`);
         setDialog({ title: 'QR descargado', message: 'Se inició la descarga del QR de pago.' });
       } catch (error) {
         const message = error instanceof Error ? error.message : 'No se pudo descargar el QR.';
@@ -82,17 +93,9 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
     }
     setSavingQr(true);
     try {
-      let uri: string | null = null;
-      if (!imageError) {
-        const target = `${FileSystem.cacheDirectory ?? FileSystem.documentDirectory}booking-qr-${Date.now()}.png`;
-        const dl = await FileSystem.downloadAsync(qrPublicUrl, target);
-        uri = dl.uri;
-      }
-      if (!uri) {
-        const asset = Asset.fromModule(QR_FALLBACK);
-        await asset.downloadAsync();
-        uri = asset.localUri;
-      }
+      const target = `${FileSystem.cacheDirectory ?? FileSystem.documentDirectory}booking-qr-${Date.now()}.png`;
+      const dl = await FileSystem.downloadAsync(qrUrl, target);
+      const uri = dl.uri;
       if (!uri) {
         setDialog({ title: 'Error', message: 'No se pudo cargar la imagen del QR.' });
         return;
@@ -109,35 +112,22 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
     } finally {
       setSavingQr(false);
     }
-  }, [imageError, qrPublicUrl]);
-
-  const openWhatsApp = async () => {
-    const text =
-      `Hola, envio comprobante de reserva.%0A` +
-      `Barbero: ${encodeURIComponent(barber?.name ?? '-') }%0A` +
-      `Servicios: ${encodeURIComponent(selectedServices.map((service) => service.name).join(' + '))}%0A` +
-      `Fecha: ${encodeURIComponent(selectedDay?.label ?? '')}%0A` +
-      `Hora: ${encodeURIComponent(selectedSlot?.label ?? '')}%0A` +
-      `Descuento: ${encodeURIComponent(discountAmount > 0 ? `${discountAmount} Bs${couponCode ? ` (${couponCode})` : ''}` : 'No aplicado')}%0A` +
-      `Total: ${encodeURIComponent(String(finalTotal))} Bs`;
-    const url = `${BARBER_WHATSAPP_URL}?text=${text}`;
-    await Linking.openURL(url);
-    setProofSent(true);
-  };
+  }, [qrUrl]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <View style={styles.hero}>
+        <Animated.View style={[styles.hero, { opacity: heroOpacity, transform: [{ scale: heroScale }] }]}>
           <Feather name="check-circle" size={68} color="#fff" />
           <Text style={styles.heroTitle}>{isRescheduled ? 'Reserva reprogramada' : 'Reserva creada'}</Text>
           <Text style={styles.heroSub}>
             {isRescheduled
               ? 'Guardamos el nuevo horario. El equipo revisará nuevamente la reserva.'
-              : 'Descarga el QR y envía tu comprobante para revisar el estado desde el historial.'}
+              : 'Tu reserva quedó registrada. Puedes consultar cualquier cambio desde el historial.'}
           </Text>
-        </View>
+        </Animated.View>
 
+        <Animated.View style={{ opacity: contentOpacity, transform: [{ translateY: contentTranslate }] }}>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Detalle</Text>
           <Text style={styles.infoText}>Barbero: {barber?.name ?? '-'}</Text>
@@ -147,24 +137,27 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
         </View>
 
         {!isRescheduled ? <View style={[styles.card, { alignItems: 'center' }]}>
-          <Image source={imageError ? QR_FALLBACK : { uri: qrPublicUrl }} style={styles.qrImage} onError={() => setImageError(true)} />
+          {loadingQr ? <ActivityIndicator color={colors.primary} /> : qrUrl && !imageError ? (
+            <Image source={{ uri: qrUrl }} style={styles.qrImage} onError={() => setImageError(true)} />
+          ) : (
+            <View style={styles.qrError}>
+              <Feather name="alert-circle" size={26} color={colors.subtext} />
+              <Text style={styles.qrErrorText}>QR no disponible. Intenta nuevamente más tarde.</Text>
+            </View>
+          )}
         </View> : null}
 
-        {!isRescheduled ? <TouchableOpacity style={styles.primaryBtn} onPress={() => void downloadQr()} disabled={savingQr}>
+        {!isRescheduled ? <TouchableOpacity style={[styles.primaryBtn, (!qrUrl || imageError) && styles.primaryBtnDisabled]} onPress={() => void downloadQr()} disabled={savingQr || !qrUrl || imageError}>
           {savingQr ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Descargar QR</Text>}
         </TouchableOpacity> : null}
 
-        {!isRescheduled ? <TouchableOpacity style={styles.secondaryBtn} onPress={() => void openWhatsApp()}>
-          <Text style={styles.secondaryText}>Enviar comprobante por WhatsApp</Text>
-        </TouchableOpacity> : null}
-
         <TouchableOpacity
-          style={[styles.linkBtn, !isRescheduled && !proofSent && styles.linkBtnDisabled]}
-          disabled={!isRescheduled && !proofSent}
+          style={styles.linkBtn}
           onPress={() => navigation.getParent?.()?.navigate('History')}
         >
-          <Text style={[styles.linkText, !proofSent && { opacity: 0.45 }]}>Ver estado en Historial</Text>
+          <Text style={styles.linkText}>Ver estado en Historial</Text>
         </TouchableOpacity>
+        </Animated.View>
       </ScrollView>
 
       <AppDialog visible={!!dialog} title={dialog?.title ?? ''} message={dialog?.message ?? ''} onClose={() => setDialog(null)} />
@@ -198,11 +191,11 @@ function createStyles(colors: {
     totalText: { color: colors.text, fontSize: 18, fontWeight: '800', marginTop: 6 },
     qrImage: { width: 190, height: 190 },
     primaryBtn: { height: 52, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+    primaryBtnDisabled: { opacity: 0.55 },
     primaryText: { color: '#fff', fontWeight: '800', fontSize: 16 },
-    secondaryBtn: { height: 52, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 10, backgroundColor: colors.card },
-    secondaryText: { color: colors.primary, fontWeight: '700' },
     linkBtn: { marginTop: 10, alignItems: 'center' },
-    linkBtnDisabled: { opacity: 0.8 },
     linkText: { color: colors.subtext, textDecorationLine: 'underline' },
+    qrError: { minHeight: 190, alignItems: 'center', justifyContent: 'center', gap: 8 },
+    qrErrorText: { color: colors.subtext, textAlign: 'center' },
   });
 }

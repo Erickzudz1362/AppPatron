@@ -130,6 +130,7 @@ Deno.serve(async (req) => {
       role: 'barber',
       name,
       photo_url,
+      phone: null,
     });
 
     if (profileUpsertErr) {
@@ -144,6 +145,7 @@ Deno.serve(async (req) => {
       user_id: userId,
       specialties,
       active: true,
+      archived_at: null,
       base_schedule,
     });
 

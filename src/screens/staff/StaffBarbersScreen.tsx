@@ -214,6 +214,7 @@ export default function StaffBarbersScreen({ navigation }: any) {
         const { error: profileError } = await supabase.from('profiles').update({
           name: cleanName || null,
           photo_url: cleanPhotoUrl || null,
+          phone: null,
         }).eq('id', cleanUserId);
         if (profileError) {
           setDialog({ title: 'No se pudo actualizar el perfil', message: profileError.message });
@@ -297,6 +298,7 @@ export default function StaffBarbersScreen({ navigation }: any) {
           role: 'barber',
           name: cleanName || null,
           photo_url: cleanPhotoUrl || null,
+          phone: null,
         });
         if (profileError) {
           setDialog({
@@ -312,7 +314,13 @@ export default function StaffBarbersScreen({ navigation }: any) {
           return;
         }
 
-        const payload = { user_id: finalUserId, specialties: selectedServices, active: true, base_schedule: baseSchedule };
+        const payload = {
+          user_id: finalUserId,
+          specialties: selectedServices,
+          active: true,
+          archived_at: null,
+          base_schedule: baseSchedule,
+        };
         if (existing?.id) {
           const { error } = await supabase.from('barbers').update(payload).eq('id', existing.id);
           if (error) {
@@ -368,7 +376,8 @@ export default function StaffBarbersScreen({ navigation }: any) {
       return;
     }
     if (editingBarberId === row.id) resetForm();
-    setDialog({ title: 'Barbero desactivado', message: 'Se conservó su historial y su acceso de barbero fue retirado.' });
+    setRows((current) => current.filter((item) => item.id !== row.id));
+    setDialog({ title: 'Barbero eliminado', message: 'Se retiró del equipo y de las reservas nuevas. Su historial anterior se conserva.' });
     void load();
   };
 
@@ -549,7 +558,7 @@ export default function StaffBarbersScreen({ navigation }: any) {
       <AppDialog
         visible={!!confirmDelete}
         title="Eliminar barbero"
-        message={confirmDelete ? `¿Seguro que quieres eliminar a ${confirmDelete.profile_name?.trim() || 'este barbero'}?` : ''}
+        message={confirmDelete ? `¿Eliminar a ${confirmDelete.profile_name?.trim() || 'este barbero'} del equipo? Ya no aparecerá para nuevas reservas; las citas anteriores se conservarán.` : ''}
         actionLabel="Eliminar"
         secondaryLabel="Cancelar"
         destructive

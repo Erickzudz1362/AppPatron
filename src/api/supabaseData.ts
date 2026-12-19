@@ -242,7 +242,6 @@ function mapBarberFullRow(
     id: String(r.id),
     name: profileName || 'Barbero',
     avatar,
-    phone: '',
     rating,
     ratingCount,
     isAvailable: r.active !== false && r.is_active !== false,

@@ -151,7 +151,7 @@ async function compressWebImage(
     URL.revokeObjectURL(imageUrl);
 
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((nextBlob) => resolve(nextBlob), 'image/webp', 0.78);
+      canvas.toBlob((nextBlob) => resolve(nextBlob), 'image/webp', 0.72);
     });
 
     if (blob) {
@@ -217,7 +217,7 @@ export async function uploadImageFromUri(params: {
       params.uri,
       params.maxWidth ? [{ resize: { width: params.maxWidth } }] : [],
       {
-        compress: 0.78,
+        compress: 0.72,
         format: ImageManipulator.SaveFormat.WEBP,
       }
     );

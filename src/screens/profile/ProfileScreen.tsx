@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Switch,
   Modal,
-  Linking,
   useWindowDimensions,
   Platform,
   ScrollView,
@@ -23,7 +22,6 @@ import { TabScreenHeader } from '../../components/TabScreenHeader';
 import { ProfileAvatar } from '../../components/ProfileAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { BARBER_WHATSAPP_URL } from '../../constants/contact';
 import type { ProfileStackParamList } from '../../navigation/ProfileStack';
 import AppDialog from '../../components/AppDialog';
 import { notificationsEnabled, setNotificationsEnabled } from '../../notifications/registration';
@@ -70,14 +68,11 @@ export default function ProfileScreen({ navigation }: { navigation: ProfileNav }
     }
   };
 
-  const displayName =
-    profile?.name?.trim() || session?.user?.email?.split('@')[0] || 'Cliente';
+  const displayName = profile?.name?.trim() || (role === 'barber' ? 'Barbero' : role === 'admin' ? 'Administrador' : 'Cliente');
   const email = session?.user?.email ?? '—';
   const phone = profile?.phone?.trim() || 'Sin número';
   const roleLabel =
     role === 'barber' ? 'Barbero' : role === 'admin' ? 'Administrador' : 'Cliente';
-
-  const openWhatsApp = () => Linking.openURL(BARBER_WHATSAPP_URL);
 
   const goTerms = () => navigation.navigate('LegalDocument', { document: 'terms' });
   const goPrivacy = () => navigation.navigate('LegalDocument', { document: 'privacy' });
@@ -148,11 +143,11 @@ export default function ProfileScreen({ navigation }: { navigation: ProfileNav }
                 {displayName}
               </Text>
               <Text style={[styles.meta, { color: colors.subtext }]} numberOfLines={1}>
-                {roleLabel} • {email}
+                {role === 'client' ? `${roleLabel} • ${email}` : roleLabel}
               </Text>
-              <Text style={[styles.meta, { color: colors.subtext }]} numberOfLines={1}>
-                {phone}
-              </Text>
+              {role === 'client' ? (
+                <Text style={[styles.meta, { color: colors.subtext }]} numberOfLines={1}>{phone}</Text>
+              ) : null}
             </View>
             <TouchableOpacity
               onPress={goEdit}
@@ -165,8 +160,7 @@ export default function ProfileScreen({ navigation }: { navigation: ProfileNav }
         )}
 
         <View style={styles.quickRow}>
-          <QuickAction icon="credit-card" label="Pago (QR)" color={colors} onPress={goQr} />
-          <QuickAction icon="message-circle" label="WhatsApp" color={colors} onPress={openWhatsApp} />
+          {role === 'client' ? <QuickAction icon="credit-card" label="Pago (QR)" color={colors} onPress={goQr} /> : null}
           <QuickAction icon="calendar" label="Mis reservas" color={colors} onPress={goHistory} />
         </View>
 
@@ -403,7 +397,7 @@ const styles = StyleSheet.create({
   },
   editText: { color: '#fff', fontWeight: '600', fontSize: 12 },
 
-  quickRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 8 },
+  quickRow: { flexDirection: 'row', gap: 10, marginVertical: 8 },
 
   sectionTitle: { fontSize: 14, fontWeight: '700', marginTop: 16, marginBottom: 8 },
 
@@ -473,7 +467,7 @@ const rowStyles = StyleSheet.create({
 
 const qaStyles = StyleSheet.create({
   card: {
-    width: '32%',
+    flex: 1,
     borderRadius: 14,
     borderWidth: 1,
     paddingVertical: 14,

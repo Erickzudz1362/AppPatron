@@ -5,6 +5,14 @@ import { cancelAppointmentReminders, registerPushToken } from './push';
 
 const ENABLED_KEY = 'el_patron_notifications_enabled_v1';
 const NATIVE_TOKEN_KEY = 'el_patron_native_push_token_v1';
+const WEB_PUSH_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), WEB_PUSH_TIMEOUT_MS)),
+  ]);
+}
 
 function vapidKeyBytes(value: string): ArrayBuffer {
   const padding = '='.repeat((4 - (value.length % 4)) % 4);
@@ -24,20 +32,31 @@ async function enableWebPush(userId: string): Promise<void> {
     throw new Error('Este navegador no admite notificaciones push instalables.');
   }
   const publicKey = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY?.trim();
-  if (!publicKey) throw new Error('Falta configurar EXPO_PUBLIC_VAPID_PUBLIC_KEY en el despliegue web.');
+  if (!publicKey) {
+    throw new Error('Las notificaciones web todavía no están disponibles. La aplicación sigue funcionando con normalidad.');
+  }
 
-  const permission = await Notification.requestPermission();
+  const permission = await withTimeout(
+    Notification.requestPermission(),
+    'El navegador tardó demasiado en responder. Cierra este aviso e inténtalo nuevamente.',
+  );
   if (permission !== 'granted') throw new Error('No se concedió permiso para notificaciones.');
 
   const registration = await Promise.race([
     navigator.serviceWorker.ready,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('El Service Worker todavía no está listo. Recarga la PWA e intenta nuevamente.')), 6000)),
   ]);
-  const existing = await registration.pushManager.getSubscription();
-  const subscription = existing ?? await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: vapidKeyBytes(publicKey),
-  });
+  const existing = await withTimeout(
+    registration.pushManager.getSubscription(),
+    'No pudimos comprobar las notificaciones de este navegador.',
+  );
+  const subscription = existing ?? await withTimeout(
+    registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: vapidKeyBytes(publicKey),
+    }),
+    'No pudimos activar las notificaciones. Revisa los permisos del navegador e inténtalo otra vez.',
+  );
 
   const serialized = subscription.toJSON();
   const { error } = await supabase.from('web_push_subscriptions').upsert({

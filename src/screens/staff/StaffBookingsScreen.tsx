@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Linking, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import Feather from '@expo/vector-icons/Feather';
@@ -22,12 +22,11 @@ type Row = {
   notes: string | null;
   total_price_snapshot: number | null;
   client_name?: string | null;
-  client_phone?: string | null;
   client_visit_count?: number | null;
   barber_name?: string | null;
 };
 
-type ProfileMini = { id: string; name: string | null; phone: string | null; visit_count?: number | null };
+type ProfileMini = { id: string; name: string | null; visit_count?: number | null };
 type BarberMini = { id: string; user_id: string };
 
 const STATES = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'] as const;
@@ -68,10 +67,6 @@ function emptyPostgrest<T>(data: T): any {
     status: 200,
     statusText: 'OK',
   };
-}
-
-function digitsPhone(raw: string | null | undefined): string {
-  return raw ? raw.replace(/\D/g, '') : '';
 }
 
 function todayIso(): string {
@@ -134,7 +129,7 @@ export default function StaffBookingsScreen({ navigation }: any) {
           p_barber_id: isAdmin && selectedBarberId !== 'all' ? selectedBarberId : null,
         };
         const rpcRes = await withTimeoutFallback(
-          supabase.rpc('get_staff_booking_details', rpcParams),
+          supabase.rpc('get_staff_booking_details_v2', rpcParams),
           {
             data: null,
             error: { message: 'timeout' },
@@ -152,7 +147,6 @@ export default function StaffBookingsScreen({ navigation }: any) {
             nextClientMap[row.client_id] = {
               id: row.client_id,
               name: row.client_name ?? null,
-              phone: row.client_phone ?? null,
               visit_count: row.client_visit_count ?? null,
             };
             nextBarberMap[row.barber_id] = row.barber_name?.trim() || 'Barbero';
@@ -175,7 +169,7 @@ export default function StaffBookingsScreen({ navigation }: any) {
           return;
         }
 
-        if (rpcRes.error && /get_staff_booking_details|not found|404|schema cache/i.test(rpcRes.error.message)) {
+        if (rpcRes.error && /get_staff_booking_details_v2|not found|404|schema cache/i.test(rpcRes.error.message)) {
           staffBookingDetailsRpcAvailable = false;
         }
       }
@@ -218,7 +212,7 @@ export default function StaffBookingsScreen({ navigation }: any) {
       const [profilesRes, barbersRes] = await Promise.all([
         clientIds.length
           ? withTimeoutFallback(
-              supabase.from('profiles').select('id, name, phone, visit_count').in('id', clientIds),
+              supabase.from('profiles').select('id, name, visit_count').in('id', clientIds),
               emptyPostgrest([] as ProfileMini[]),
               5000
             )
@@ -325,12 +319,6 @@ export default function StaffBookingsScreen({ navigation }: any) {
       appointmentId: row.id,
     });
     void load(false);
-  };
-
-  const openWhatsApp = (phone: string | null | undefined) => {
-    const digits = digitsPhone(phone);
-    if (!digits) return;
-    void Linking.openURL(`https://wa.me/${digits}`);
   };
 
   const summary = useMemo(() => {
@@ -512,7 +500,6 @@ export default function StaffBookingsScreen({ navigation }: any) {
         contentContainerStyle={{ paddingBottom: 20 }}
         renderItem={({ item }) => {
           const client = clientMap[item.client_id];
-          const phone = client?.phone;
           const actions = actionButtonsForRow(item);
           const tone = STATUS_TONE[item.status] ?? STATUS_TONE.pending;
 
@@ -546,15 +533,6 @@ export default function StaffBookingsScreen({ navigation }: any) {
                         <Text style={styles.metaPillText}>{barberNameMap[item.barber_id] ?? 'Barbero'}</Text>
                       </View>
                     ) : null}
-
-                    <TouchableOpacity
-                      style={[styles.metaPill, !digitsPhone(phone) && styles.metaPillMuted]}
-                      onPress={() => openWhatsApp(phone)}
-                      disabled={!digitsPhone(phone)}
-                    >
-                      <Feather name="phone" size={13} color={digitsPhone(phone) ? colors.primary : colors.subtext} />
-                      <Text style={styles.metaPillText}>{phone?.trim() || 'Sin celular'}</Text>
-                    </TouchableOpacity>
 
                     <View style={styles.metaPill}>
                       <Feather name="calendar" size={13} color={colors.primary} />

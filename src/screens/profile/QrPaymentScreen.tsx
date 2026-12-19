@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -13,63 +13,51 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
-import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { supabase } from '../../config/supabase';
 import { downloadImageFileOnWeb } from '../../utils/webDownloads';
+import { useAuth } from '../../context/AuthContext';
 
-const QR_FALLBACK = require('../../../assets/splash-icon.png');
 const QR_STORAGE_BUCKET =
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_QR_BUCKET?.trim()) || 'payment-assets';
 const QR_STORAGE_PATH =
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_QR_PATH?.trim()) || 'qr/current.png';
 
-async function downloadQrOnWeb(url: string): Promise<void> {
-  if (typeof document === 'undefined') return;
-
-  let href = url;
-  let objectUrl: string | null = null;
-  try {
-    const response = await fetch(url);
-    if (response.ok) {
-      const blob = await response.blob();
-      objectUrl = URL.createObjectURL(blob);
-      href = objectUrl;
-    }
-  } catch {
-    // Si fetch falla por CORS, usamos el enlace público directo.
-  }
-
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `qr-el-patron-${Date.now()}.png`;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  if (objectUrl) {
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-  }
-}
-
 export default function QrPaymentScreen({ navigation }: { navigation: { goBack: () => void } }) {
   const { colors } = useAppTheme();
+  const { role } = useAuth();
   const [saving, setSaving] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [loadingQr, setLoadingQr] = useState(true);
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
 
-  const qrPublicUrl = useMemo(() => {
-    const { data } = supabase.storage.from(QR_STORAGE_BUCKET).getPublicUrl(QR_STORAGE_PATH);
-    return `${data.publicUrl}?v=${Math.floor(Date.now() / 60000)}`;
-  }, []);
+  useEffect(() => {
+    let mounted = true;
+    if (role !== 'client') {
+      setLoadingQr(false);
+      return () => { mounted = false; };
+    }
+    void supabase.storage.from(QR_STORAGE_BUCKET).createSignedUrl(QR_STORAGE_PATH, 10 * 60)
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error || !data?.signedUrl) setImageError(true);
+        else setQrUrl(data.signedUrl);
+      })
+      .finally(() => { if (mounted) setLoadingQr(false); });
+    return () => { mounted = false; };
+  }, [role]);
 
   const downloadQr = useCallback(async () => {
+    if (!qrUrl) {
+      Alert.alert('QR no disponible', 'No pudimos cargar el QR de pago. Intenta nuevamente más tarde.');
+      return;
+    }
     if (Platform.OS === 'web') {
       setSaving(true);
       try {
-        await downloadImageFileOnWeb(qrPublicUrl, `qr-el-patron-${Date.now()}.png`);
+        await downloadImageFileOnWeb(qrUrl, `qr-el-patron-${Date.now()}.png`);
         Alert.alert('QR descargado', 'Se inició la descarga del QR de pago.');
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'No se pudo descargar el QR.';
@@ -83,18 +71,9 @@ export default function QrPaymentScreen({ navigation }: { navigation: { goBack: 
     setSaving(true);
     try {
       let uri: string | null = null;
-
-      if (!imageError) {
-        const target = `${FileSystem.cacheDirectory ?? FileSystem.documentDirectory}qr-payment-${Date.now()}.png`;
-        const dl = await FileSystem.downloadAsync(qrPublicUrl, target);
-        uri = dl.uri;
-      }
-
-      if (!uri) {
-        const asset = Asset.fromModule(QR_FALLBACK);
-        await asset.downloadAsync();
-        uri = asset.localUri;
-      }
+      const target = `${FileSystem.cacheDirectory ?? FileSystem.documentDirectory}qr-payment-${Date.now()}.png`;
+      const dl = await FileSystem.downloadAsync(qrUrl, target);
+      uri = dl.uri;
 
       if (!uri) {
         Alert.alert('Error', 'No se pudo cargar la imagen.');
@@ -126,7 +105,19 @@ export default function QrPaymentScreen({ navigation }: { navigation: { goBack: 
     } finally {
       setSaving(false);
     }
-  }, [imageError, qrPublicUrl]);
+  }, [qrUrl]);
+
+  if (role !== 'client') {
+    return (
+      <SafeAreaView style={[styles.safe, styles.restricted, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
+        <Feather name="lock" size={28} color={colors.primary} />
+        <Text style={[styles.topTitle, { color: colors.text }]}>Pago disponible solo para clientes</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.downloadBtn, { backgroundColor: colors.primary }]}>
+          <Text style={[styles.downloadLabel, { color: colors.onPrimary }]}>Volver</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
@@ -140,12 +131,14 @@ export default function QrPaymentScreen({ navigation }: { navigation: { goBack: 
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={[styles.qrCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Image
-            source={imageError ? QR_FALLBACK : { uri: qrPublicUrl }}
-            style={styles.qrImage}
-            resizeMode="contain"
-            onError={() => setImageError(true)}
-          />
+          {loadingQr ? <ActivityIndicator color={colors.primary} /> : qrUrl && !imageError ? (
+            <Image source={{ uri: qrUrl }} style={styles.qrImage} resizeMode="contain" onError={() => setImageError(true)} />
+          ) : (
+            <View style={styles.qrError}>
+              <Feather name="alert-circle" size={28} color={colors.subtext} />
+              <Text style={[styles.qrErrorText, { color: colors.subtext }]}>QR no disponible. Intenta nuevamente más tarde.</Text>
+            </View>
+          )}
         </View>
 
         <TouchableOpacity
@@ -155,7 +148,7 @@ export default function QrPaymentScreen({ navigation }: { navigation: { goBack: 
             saving && styles.downloadBtnDisabled,
           ]}
           onPress={downloadQr}
-          disabled={saving}
+          disabled={saving || !qrUrl || imageError}
           activeOpacity={0.88}
         >
           {saving ? (
@@ -174,6 +167,7 @@ export default function QrPaymentScreen({ navigation }: { navigation: { goBack: 
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  restricted: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -202,6 +196,8 @@ const styles = StyleSheet.create({
     }),
   },
   qrImage: { width: 240, height: 240 },
+  qrError: { width: 240, height: 240, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  qrErrorText: { textAlign: 'center', lineHeight: 20 },
   downloadBtn: {
     marginTop: 24,
     width: '100%',
