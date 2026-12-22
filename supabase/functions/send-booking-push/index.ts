@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 type RequestBody = {
-  kind: 'reservation_created' | 'reservation_status_changed' | 'appointment_cancelled' | 'appointment_rescheduled';
+  kind: 'reservation_created' | 'reservation_status_changed' | 'appointment_cancelled' | 'appointment_rescheduled' | 'client_message';
   appointmentId: string;
 };
 
@@ -20,6 +20,7 @@ type AppointmentRow = {
   time: string;
   status: string;
   notes: string | null;
+  updated_at: string;
 };
 
 type OutgoingMessage = { userId: string; title: string; body: string; url: string };
@@ -54,13 +55,13 @@ Deno.serve(async (req) => {
     if (authError || !authData.user) return json(401, { error: 'Sesión inválida.' });
 
     const body = (await req.json()) as RequestBody;
-    if (!body?.appointmentId || !['reservation_created', 'reservation_status_changed', 'appointment_cancelled', 'appointment_rescheduled'].includes(body.kind)) {
+    if (!body?.appointmentId || !['reservation_created', 'reservation_status_changed', 'appointment_cancelled', 'appointment_rescheduled', 'client_message'].includes(body.kind)) {
       return json(400, { error: 'Solicitud inválida.' });
     }
 
     const { data: appointment, error: appointmentError } = await adminClient
       .from('appointments')
-      .select('id, client_id, barber_id, service_id, date, time, status, notes')
+      .select('id, client_id, barber_id, service_id, date, time, status, notes, updated_at')
       .eq('id', body.appointmentId)
       .maybeSingle();
     if (appointmentError || !appointment) return json(404, { error: 'Reserva no encontrada.' });
@@ -75,7 +76,7 @@ Deno.serve(async (req) => {
 
     const isAdmin = callerProfile?.role === 'admin';
     const isAssignedBarber = barber?.active === true && barber?.user_id === authData.user.id;
-    const isClientBookingEvent = ['reservation_created', 'appointment_cancelled', 'appointment_rescheduled'].includes(body.kind);
+    const isClientBookingEvent = ['reservation_created', 'appointment_cancelled', 'appointment_rescheduled', 'client_message'].includes(body.kind);
     if (isClientBookingEvent && appt.client_id !== authData.user.id) {
       return json(403, { error: 'La reserva no pertenece al usuario.' });
     }
@@ -101,12 +102,17 @@ Deno.serve(async (req) => {
         return json(409, { error: 'No existe una reprogramación reciente para notificar.' });
       }
     }
+    if (body.kind === 'client_message' && appt.status !== 'confirmed') {
+      return json(409, { error: 'La reserva no está confirmada.' });
+    }
 
     const eventVersion = body.kind === 'reservation_status_changed' || body.kind === 'appointment_cancelled'
       ? appt.status
       : body.kind === 'appointment_rescheduled'
         ? `${appt.date}:${String(appt.time).slice(0, 5)}`
-        : 'created';
+        : body.kind === 'client_message'
+          ? appt.updated_at
+          : 'created';
     const eventKey = `${body.kind}:${appt.id}:${eventVersion}`;
     const { error: eventError } = await adminClient.from('push_delivery_events').insert({
       event_key: eventKey,
@@ -169,6 +175,21 @@ Deno.serve(async (req) => {
         body: appt.status === 'completed' ? 'Tu servicio finalizó. Ya puedes dejar una reseña.' : `Tu reserva cambió a: ${appt.status}.`,
         url: '/?screen=History',
       });
+    } else if (body.kind === 'client_message') {
+      const latestMessage = appt.notes?.split('\n').filter(Boolean).at(-1)?.replace(/^\[Mensaje del cliente\]\s*/, '') || 'El cliente envió un mensaje sobre su reserva.';
+      if (barber?.user_id) messages.push({
+        userId: barber.user_id,
+        title: 'Mensaje del cliente',
+        body: `${time} · ${latestMessage}`,
+        url: '/?screen=Bookings',
+      });
+      const { data: admins } = await adminClient.from('profiles').select('id').eq('role', 'admin');
+      ((admins ?? []) as Array<{ id: string }>).forEach((admin) => messages.push({
+        userId: admin.id,
+        title: 'Mensaje en una reserva',
+        body: `${time} · ${latestMessage}`,
+        url: '/?screen=Bookings',
+      }));
     } else {
       const changedTitle = body.kind === 'appointment_cancelled' ? 'Reserva cancelada' : 'Reserva reprogramada';
       const clientBody = body.kind === 'appointment_cancelled'

@@ -11,7 +11,7 @@ type ReservationStatusPushPayload = {
 };
 
 type ClientBookingChangePushPayload = {
-  kind: 'appointment_cancelled' | 'appointment_rescheduled';
+  kind: 'appointment_cancelled' | 'appointment_rescheduled' | 'client_message';
   appointmentId: string;
 };
 

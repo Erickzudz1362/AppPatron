@@ -1,22 +1,38 @@
 <!doctype html>
 <html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Confirma tu cuenta en El Patrón</title>
+  </head>
   <body style="margin:0;background:#06141d;font-family:Arial,Helvetica,sans-serif;color:#f7f4ec">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#06141d;padding:32px 14px">
-      <tr><td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#0b202b;border:1px solid #24414b;border-radius:20px;overflow:hidden">
-          <tr><td style="height:6px;background:#08b9c7"></td></tr>
-          <tr><td style="padding:34px 34px 14px;text-align:center">
-            <div style="display:inline-block;padding:10px 16px;border:1px solid #c7a45b;border-radius:999px;color:#f1cb76;font-size:13px;font-weight:700;letter-spacing:1.4px">EL PATRÓN</div>
-            <h1 style="margin:24px 0 10px;font-family:Georgia,serif;font-size:30px;color:#ffffff">Confirma tu cuenta</h1>
-            <p style="margin:0;color:#b9c8ce;font-size:16px;line-height:1.6">Ya casi puedes reservar tu próxima cita. Confirma tu correo para activar tu cuenta de El Patrón.</p>
-          </td></tr>
-          <tr><td style="padding:20px 34px 34px;text-align:center">
-            <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#08b9c7;color:#04151d;text-decoration:none;font-size:16px;font-weight:800;padding:15px 26px;border-radius:12px">Confirmar mi correo</a>
-            <p style="margin:24px 0 0;color:#82979f;font-size:12px;line-height:1.5">Si no creaste esta cuenta, puedes ignorar este mensaje. Por seguridad, no compartas este enlace.</p>
-          </td></tr>
-        </table>
-        <p style="margin:18px 0 0;color:#657b84;font-size:12px">Barbería El Patrón · Reservas simples, atención de primera.</p>
-      </td></tr>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0">Confirma tu correo y empieza a reservar en Barbería El Patrón.</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;background:#06141d;padding:32px 14px">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;background:#0b202b;border:1px solid #24414b;border-radius:20px;overflow:hidden">
+            <tr><td style="height:6px;background:#08b9c7;font-size:0;line-height:0">&nbsp;</td></tr>
+            <tr>
+              <td style="padding:34px 34px 14px;text-align:center">
+                <img src="https://landing-patron-barberia.vercel.app/pwa/icon-192.png" width="76" height="76" alt="Barbería El Patrón" style="display:block;width:76px;height:76px;margin:0 auto;border-radius:18px;border:1px solid #c7a45b" />
+                <p style="margin:18px 0 0;color:#f1cb76;font-size:12px;font-weight:800;letter-spacing:1.8px">BARBERÍA EL PATRÓN</p>
+                <h1 style="margin:18px 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:32px;line-height:1.15;color:#ffffff">Confirma tu cuenta</h1>
+                <p style="margin:0;color:#c6d3d8;font-size:16px;line-height:1.65">Tu experiencia en El Patrón está por comenzar. Confirma tu correo para activar tu cuenta, elegir tu barbero y reservar tu próxima cita.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 34px 36px;text-align:center">
+                <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#10c9d6;color:#04151d;text-decoration:none;font-size:16px;font-weight:800;padding:16px 28px;border-radius:12px">Confirmar mi correo</a>
+                <p style="margin:24px 0 8px;color:#8fa2aa;font-size:12px;line-height:1.55">Si el botón no funciona, copia y pega este enlace en tu navegador:</p>
+                <p style="margin:0;word-break:break-all;font-size:11px;line-height:1.5"><a href="{{ .ConfirmationURL }}" style="color:#6ee7ef;text-decoration:underline">{{ .ConfirmationURL }}</a></p>
+                <div style="height:1px;margin:28px 0 20px;background:#24414b;font-size:0;line-height:0">&nbsp;</div>
+                <p style="margin:0;color:#82979f;font-size:12px;line-height:1.55">Si no creaste esta cuenta, puedes ignorar este mensaje. Por seguridad, no compartas este enlace.</p>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:18px 0 0;color:#657b84;font-size:12px;line-height:1.5">Barbería El Patrón · Reserva fácil, atención de primera.</p>
+        </td>
+      </tr>
     </table>
   </body>
 </html>

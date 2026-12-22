@@ -120,6 +120,9 @@ export default function HistoryScreen({ navigation }: any) {
   const [cancelTarget, setCancelTarget] = React.useState<HistoryRow | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [messageTarget, setMessageTarget] = React.useState<HistoryRow | null>(null);
+  const [messageText, setMessageText] = React.useState('');
+  const [messageSending, setMessageSending] = React.useState(false);
 
   React.useEffect(() => {
     const uid = session?.user?.id;
@@ -207,6 +210,28 @@ export default function HistoryScreen({ navigation }: any) {
         initialServiceIds: item.serviceIds,
       },
     });
+  };
+
+  const sendMessageToBarber = async () => {
+    const text = messageText.trim();
+    if (!messageTarget || text.length < 2 || messageSending) return;
+    setMessageSending(true);
+    setActionError(null);
+    try {
+      const { error } = await supabase.rpc('send_appointment_message', {
+        p_appointment_id: messageTarget.id,
+        p_message: text,
+      });
+      if (error) throw error;
+      void triggerBookingPush({ kind: 'client_message', appointmentId: messageTarget.id });
+      setMessageTarget(null);
+      setMessageText('');
+      await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.');
+    } finally {
+      setMessageSending(false);
+    }
   };
 
   const listPaddingBottom = tabBarHeight + 20;
@@ -328,6 +353,19 @@ export default function HistoryScreen({ navigation }: any) {
             ) : null}
           </>
         ) : null}
+        {norm === 'confirmed' ? (
+          <TouchableOpacity
+            style={[styles.messageBtn, { backgroundColor: colors.primary }]}
+            onPress={() => {
+              setActionError(null);
+              setMessageText('Voy a llegar unos minutos tarde.');
+              setMessageTarget(item);
+            }}
+          >
+            <Feather name="message-circle" size={16} color="#fff" />
+            <Text style={styles.messageBtnText}>Hablar con el barbero desde la app</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -441,7 +479,39 @@ export default function HistoryScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {actionError && !cancelTarget ? (
+      <Modal visible={!!messageTarget} transparent animationType="fade" onRequestClose={() => !messageSending && setMessageTarget(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Mensaje para tu barbero</Text>
+            <Text style={[styles.modalSub, { color: colors.subtext }]}>Solo se envía dentro de esta reserva confirmada. No se comparte ningún número personal.</Text>
+            <TextInput
+              style={[styles.reviewInput, { borderColor: colors.border, color: colors.text }]}
+              placeholder="Ej.: llegaré 10 minutos tarde"
+              placeholderTextColor={colors.subtext}
+              value={messageText}
+              onChangeText={(value) => setMessageText(value.slice(0, 240))}
+              maxLength={240}
+              multiline
+            />
+            <Text style={[styles.characterCount, { color: colors.subtext }]}>{messageText.length}/240</Text>
+            {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity disabled={messageSending} onPress={() => setMessageTarget(null)} style={styles.modalGhost}>
+                <Text style={{ color: colors.subtext, fontWeight: '700' }}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={messageSending || messageText.trim().length < 2}
+                onPress={() => void sendMessageToBarber()}
+                style={[styles.modalPrimary, { backgroundColor: colors.primary, opacity: messageText.trim().length < 2 ? 0.5 : 1 }]}
+              >
+                {messageSending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>Enviar aviso</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {actionError && !cancelTarget && !messageTarget ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setActionError(null)}>
           <View style={styles.modalBackdrop}>
             <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -578,6 +648,8 @@ function createStyles(colors: {
       gap: 6,
     },
     actionButtonText: { fontSize: 13, fontWeight: '800' },
+    messageBtn: { marginTop: 10, minHeight: 42, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 10 },
+    messageBtnText: { color: '#fff', fontSize: 13, fontWeight: '800', textAlign: 'center' },
     actionError: { color: '#D85B66', fontSize: 13, lineHeight: 18, marginBottom: 12 },
     modalBackdrop: {
       flex: 1,
@@ -597,6 +669,7 @@ function createStyles(colors: {
       textAlignVertical: 'top',
       marginBottom: 12,
     },
+    characterCount: { fontSize: 11, textAlign: 'right', marginTop: -8, marginBottom: 10 },
     modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, alignItems: 'center' },
     modalGhost: { paddingVertical: 8 },
     modalPrimary: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },

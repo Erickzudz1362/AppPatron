@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, Image } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -19,6 +19,7 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
   const [loadingQr, setLoadingQr] = useState(true);
   const [imageError, setImageError] = useState(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [shopWhatsapp, setShopWhatsapp] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ title: string; message: string } | null>(null);
   const heroScale = useRef(new Animated.Value(0.82)).current;
   const heroOpacity = useRef(new Animated.Value(0)).current;
@@ -31,6 +32,7 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
   const finalTotal = Number(route?.params?.finalTotal ?? 0);
   const barber = route?.params?.barber as { name: string } | undefined;
   const isRescheduled = route?.params?.mode === 'rescheduled';
+  const appointmentId = typeof route?.params?.appointmentId === 'string' ? route.params.appointmentId : '';
 
   useEffect(() => {
     let mounted = true;
@@ -72,6 +74,45 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
       .finally(() => { if (mounted) setLoadingQr(false); });
     return () => { mounted = false; };
   }, [isRescheduled]);
+
+  useEffect(() => {
+    let mounted = true;
+    void supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'whatsapp_contact')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (mounted) setShopWhatsapp(typeof data?.value === 'string' ? data.value.trim() || null : null);
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  const sendPaymentReceipt = useCallback(async () => {
+    if (!shopWhatsapp) {
+      setDialog({ title: 'Contacto no disponible', message: 'El administrador todavía no configuró el WhatsApp oficial de la barbería.' });
+      return;
+    }
+    const digits = shopWhatsapp.replace(/\D/g, '');
+    if (!digits) {
+      setDialog({ title: 'Contacto no disponible', message: 'El WhatsApp oficial tiene un formato inválido.' });
+      return;
+    }
+    const message = [
+      'Hola, Barbería El Patrón. Quiero enviar el comprobante de pago de mi reserva.',
+      appointmentId ? `Reserva: ${appointmentId.slice(0, 8).toUpperCase()}` : null,
+      `Servicio: ${selectedServices.map((service) => service.name).join(' + ')}`,
+      `Fecha: ${selectedDay?.label ?? '-'} · ${selectedSlot?.label ?? '-'}`,
+      `Total: ${finalTotal} Bs`,
+      'Adjuntaré la imagen del comprobante en este chat.',
+    ].filter(Boolean).join('\n');
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setDialog({ title: 'No se pudo abrir WhatsApp', message: 'Descarga el QR e inténtalo nuevamente desde un dispositivo con WhatsApp.' });
+    }
+  }, [appointmentId, finalTotal, selectedDay?.label, selectedServices, selectedSlot?.label, shopWhatsapp]);
 
   const downloadQr = useCallback(async () => {
     if (!qrUrl) {
@@ -151,6 +192,14 @@ export default function BookingSuccessScreen({ navigation, route }: any) {
           {savingQr ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Descargar QR</Text>}
         </TouchableOpacity> : null}
 
+        {!isRescheduled ? <TouchableOpacity style={styles.receiptBtn} onPress={() => void sendPaymentReceipt()}>
+          <Feather name="send" size={18} color={colors.primary} />
+          <View style={styles.receiptCopy}>
+            <Text style={styles.receiptTitle}>Enviar comprobante de pago</Text>
+            <Text style={styles.receiptSub}>Se abrirá el WhatsApp oficial de la barbería. Adjunta allí la foto del comprobante.</Text>
+          </View>
+        </TouchableOpacity> : null}
+
         <TouchableOpacity
           style={styles.linkBtn}
           onPress={() => navigation.getParent?.()?.navigate('History')}
@@ -193,6 +242,10 @@ function createStyles(colors: {
     primaryBtn: { height: 52, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
     primaryBtnDisabled: { opacity: 0.55 },
     primaryText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+    receiptBtn: { minHeight: 64, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10, marginTop: 10 },
+    receiptCopy: { flex: 1 },
+    receiptTitle: { color: colors.primary, fontWeight: '800', fontSize: 15 },
+    receiptSub: { color: colors.subtext, fontSize: 12, lineHeight: 17, marginTop: 2 },
     linkBtn: { marginTop: 10, alignItems: 'center' },
     linkText: { color: colors.subtext, textDecorationLine: 'underline' },
     qrError: { minHeight: 190, alignItems: 'center', justifyContent: 'center', gap: 8 },

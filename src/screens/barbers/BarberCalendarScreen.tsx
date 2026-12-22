@@ -270,7 +270,9 @@ export default function BarberCalendarScreen({ navigation, route }: any) {
     const openingMin = parseMinutes(data.start);
     const closingMin = parseMinutes(data.end);
     if (openingMin === null || closingMin === null || closingMin <= openingMin) return [];
-    const step = 30;
+    // Los turnos se ofrecen cada 10 minutos. La duración total real de los
+    // servicios sigue determinando el final y la detección de cruces.
+    const step = 10;
     const rows: Slot[] = [];
 
     const booked = data.blocked

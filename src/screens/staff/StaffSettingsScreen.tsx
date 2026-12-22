@@ -87,7 +87,7 @@ export default function StaffSettingsScreen({ navigation }: any) {
       <View style={styles.form}>
         <Text style={styles.sectionLabel}>Redes sociales y contacto</Text>
 
-        <Text style={styles.label}>WhatsApp (URL completa)</Text>
+        <Text style={styles.label}>WhatsApp oficial de la barbería (URL completa)</Text>
         <TextInput
           style={styles.input}
           value={whatsapp}
@@ -97,6 +97,7 @@ export default function StaffSettingsScreen({ navigation }: any) {
           autoCapitalize="none"
           keyboardType="url"
         />
+        <Text style={styles.help}>Los comprobantes de pago se enviarán únicamente a este número. Nunca se muestra el teléfono personal de un barbero.</Text>
 
         <Text style={styles.label}>Instagram (URL)</Text>
         <TextInput
@@ -167,6 +168,7 @@ function createStyles(colors: { primary: string; background: string; card: strin
     form: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, backgroundColor: colors.card, marginBottom: 12 },
     sectionLabel: { color: colors.primary, fontWeight: '800', fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
     label: { color: colors.text, fontWeight: '700', marginBottom: 6 },
+    help: { color: colors.subtext, fontSize: 12, lineHeight: 17, marginTop: -4, marginBottom: 12 },
     input: {
       borderWidth: 1,
       borderColor: colors.border,
